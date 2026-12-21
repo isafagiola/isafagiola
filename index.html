@@ -456,6 +456,8 @@ body.sheet-open #sheet{transform:translate(-50%,0);visibility:visible;transition
 .barcode{display:block;margin:30px auto 8px;height:54px;width:min(300px,80%)}
 .rc-foot{text-align:center;font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2);margin-top:6px}
 #film-bg .fb>iframe{position:absolute;top:50%;left:50%;width:max(104vw,185vh);height:max(58.5vw,104vh);transform:translate(-50%,-50%);border:0;pointer-events:none;filter:saturate(.62) contrast(.88) brightness(.96) blur(1px)}
+#film-bg .fb>iframe{opacity:0;transition:opacity .9s ease}
+#film-bg .fb>iframe.playing{opacity:1}
 #player iframe{position:absolute;left:0;right:0;bottom:0;top:64px;width:100%;height:calc(100% - 64px);border:0;background:#000}
 #player.yt .p-bar{opacity:1 !important;background:none;padding-bottom:0}
 /* full-screen player */
@@ -742,15 +744,30 @@ const ytId = function (s) {
 const ytFrame = function (id, bg) {
   const fr = document.createElement('iframe');
   let link = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&playsinline=1&rel=0&iv_load_policy=3';
-  if (bg) link += '&mute=1&loop=1&controls=0&disablekb=1&playlist=' + id;
+  if (bg) link += '&mute=1&loop=1&controls=0&disablekb=1&playlist=' + id + '&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
   fr.src = link;
   fr.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
   fr.allowFullscreen = true;
   fr.referrerPolicy = 'strict-origin-when-cross-origin';
   fr.title = 'film';
-  if (bg) { fr.tabIndex = -1; fr.setAttribute('aria-hidden', 'true'); }
+  if (bg) {
+    fr.tabIndex = -1; fr.setAttribute('aria-hidden', 'true');
+    // keep the cover picture showing until the video is really playing (no black pause)
+    let tries = 0;
+    const ask = () => { if (fr.classList.contains('playing') || !fr.isConnected || tries++ > 20) return; try { fr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); } catch (e) {} setTimeout(ask, 400); };
+    fr.addEventListener('load', ask);
+    setTimeout(() => fr.classList.add('playing'), 9000);   // just in case YouTube never answers
+  }
   return fr;
 };
+addEventListener('message', function (e) {
+  if (String(e.origin).indexOf('youtube') < 0) return;
+  let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (err) { return; }
+  if (!d) return;
+  const playing = (d.event === 'onStateChange' && d.info === 1) || (d.info && d.info.playerState === 1);
+  if (!playing) return;
+  document.querySelectorAll('#film-bg iframe').forEach(function (fr) { if (fr.contentWindow === e.source) setTimeout(function () { fr.classList.add('playing'); }, 250); });
+});
 
 if (S.paperTexture) document.body.classList.add('grain');
 { const bgName = String(S.background).toLowerCase();

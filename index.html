@@ -731,6 +731,26 @@ const EASE   = 'cubic-bezier(.7,0,.2,1)';
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fine   = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const src    = p => encodeURI(p);
+const ytId = function (s) {
+  try {
+    const u = new URL(s);
+    if (u.hostname.indexOf('youtu.be') > -1) return u.pathname.slice(1, 12);
+    if (u.hostname.indexOf('youtube.com') > -1) return u.searchParams.get('v') || u.pathname.split('/')[2] || '';
+  } catch (e) {}
+  return '';
+};
+const ytFrame = function (id, bg) {
+  const fr = document.createElement('iframe');
+  let link = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&playsinline=1&rel=0&iv_load_policy=3';
+  if (bg) link += '&mute=1&loop=1&controls=0&disablekb=1&playlist=' + id;
+  fr.src = link;
+  fr.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+  fr.allowFullscreen = true;
+  fr.referrerPolicy = 'strict-origin-when-cross-origin';
+  fr.title = 'film';
+  if (bg) { fr.tabIndex = -1; fr.setAttribute('aria-hidden', 'true'); }
+  return fr;
+};
 
 if (S.paperTexture) document.body.classList.add('grain');
 { const bgName = String(S.background).toLowerCase();
@@ -1231,7 +1251,7 @@ const Films = {
     const on = layers[this.bgFlip], off = layers[this.bgFlip ^ 1];
     const still = () => { if (!f.cover) return null; const im = new Image(); im.alt = ''; im.onerror = () => im.remove(); im.src = src(f.cover); return im; };
     on.innerHTML = '';
-    if (vsrc){
+    if (ytId(vsrc)){ const im = still(); if (im) on.appendChild(im); on.appendChild(ytFrame(ytId(vsrc), true)); } else if (vsrc){
       const v = document.createElement('video'); Object.assign(v, { muted:true, loop:true, playsInline:true, autoplay:true, preload:'auto' });
       v.setAttribute('muted',''); if (f.cover) v.poster = src(f.cover);
       v.onerror = () => { const im = still(); im ? v.replaceWith(im) : v.remove(); };
@@ -1344,6 +1364,7 @@ function openPlayer(i, fromEl){
   closeSheet(); playerIdx = i; playerFrom = fromEl || $('#f-frame');
   $('.p-title', player).textContent = `no. ${pad(i+1)} — ${f.title}`;
   pmsg.style.display = 'none';
+  if (ytId(f.video)){ pv.style.display = 'none'; player.classList.add('yt'); player.insertBefore(ytFrame(ytId(f.video), false), pv); } else     
   if (f.video){ pv.style.display = ''; pv.src = src(f.video); const p = pv.play(); if (p) p.catch(() => {}); }
   else showMsg(f);
   player.classList.add('open'); document.body.classList.add('player-open'); playerOpen = true; wake();
@@ -1353,7 +1374,7 @@ function openPlayer(i, fromEl){
 function closePlayer(){
   if (!playerOpen) return; playerOpen = false; pv.pause();
   if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
-  const done = () => { player.classList.remove('open'); document.body.classList.remove('player-open'); pv.removeAttribute('src'); pv.load(); if (current === 'films') Films.bgPlay(true); };
+  const done = () => { player.classList.remove('open'); document.body.classList.remove('player-open'); pv.removeAttribute('src'); pv.load();player.querySelectorAll('iframe').forEach(x => x.remove()); player.classList.remove('yt'); if (current === 'films') Films.bgPlay(true); };
   const back = playerFrom && playerFrom.isConnected && playerFrom.getBoundingClientRect().width ? playerFrom : null;
   if (!reduce && back) player.animate([{ clipPath:'inset(0px 0px 0px 0px)' }, { clipPath: insetOf(back) }], { duration:650, easing:EASE }).finished.then(done, done);
   else done();
